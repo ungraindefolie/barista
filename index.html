@@ -181,14 +181,15 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 /* ---- Telegram и отправка статистики на сервер ---- */
 let queue=[];try{queue=JSON.parse(localStorage.getItem(KEY+'-queue')||'[]')}catch(e){}
 const saveQ=()=>{try{localStorage.setItem(KEY+'-queue',JSON.stringify(queue))}catch(e){}};
-function api(action,data){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,initData:INIT})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{status:r.status});return j}))}
+function api(action,data){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,initData:INIT})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw Object.assign(new Error((j.error||j.message||j.msg||'')+' (код '+r.status+')'),{status:r.status});return j}))}
 let flushing=false;
 async function flush(){if(!ONLINE||flushing)return;flushing=true;try{while(queue.length){try{await api(queue[0].a,queue[0].d)}catch(e){if(!(e.status>=400&&e.status<500&&e.status!==401&&e.status!==404))break}queue.shift();saveQ()}}finally{flushing=false}}
 function send(a,d){if(!ONLINE)return;queue.push({a,d});if(queue.length>500)queue.splice(0,queue.length-500);saveQ();flush()}
 if(ONLINE){setInterval(flush,30000);addEventListener('online',flush)}
 if(TG&&INIT){try{TG.ready();TG.expand();document.documentElement.dataset.theme=TG.colorScheme==='dark'?'dark':'light';TG.setHeaderColor('#FCE0E1');TG.setBackgroundColor(TG.colorScheme==='dark'?'#1D1D1B':'#ffffff');TG.BackButton.onClick(()=>history.length>1?history.back():go('home'))}catch(e){}
  if(TGU&&!st.name)st.name=[TGU.first_name,TGU.last_name].filter(Boolean).join(' ');}
-function syncServer(){if(!ONLINE)return;api('sync',{}).then(s=>{
+function srv(t){const e=$('tgId');if(e&&TGU)e.textContent='Telegram ID: '+TGU.id+' · '+t}
+function syncServer(){if(!ONLINE){if(TGU)srv(API?'сервер не указан в config.js':'нет config.js');return}api('sync',{}).then(s=>{srv('сервер подключён'+(s.isAdmin?' · вы владелец':''));
  IS_ADMIN=!!s.isAdmin;const sr=s.read||[];
  sr.forEach(id=>{st.read[id]=1});
  for(const k in s.best||{})if(st.best[k]==null||st.best[k]<s.best[k])st.best[k]=s.best[k];
@@ -196,7 +197,7 @@ function syncServer(){if(!ONLINE)return;api('sync',{}).then(s=>{
  if(s.certName)st.name=s.certName;
  const miss=Object.keys(st.read).filter(id=>!sr.includes(id));if(miss.length)send('read',{lessons:miss});
  save();if(cur==='home')home();nav(cur);topbar();flush();
-}).catch(e=>console.warn('sync',e))}
+}).catch(e=>{console.warn('sync',e);srv('ошибка сервера: '+(e.status?e.message:'нет связи с сервером'))})}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const view=$('view'), side=$('side');
