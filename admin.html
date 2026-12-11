@@ -72,13 +72,29 @@ function choice(q,a){if(!q)return esc(JSON.stringify(a));a=Array.isArray(a)?a:[]
  if(q.type==='order')return a.length&&a.some(Boolean)?q.o.map((o,k)=>[a[k]||99,o]).sort((x,y)=>x[0]-y[0]).map(([n,o])=>`${n<99?n:'—'}. ${esc(o)}`).join('<br>'):'без ответа';
  return a.length?a.map(k=>esc(q.o[k]??'?')).join('; '):'без ответа'}
 if(TG&&INIT){try{TG.ready();TG.expand();document.documentElement.dataset.theme=TG.colorScheme==='dark'?'dark':'light';TG.setHeaderColor('#FCE0E1');TG.BackButton.show();TG.BackButton.onClick(()=>location.href='index.html')}catch(e){}}
-function api(action,data){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,initData:INIT})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{status:r.status,body:j});return j}))}
+let PW='';try{PW=sessionStorage.getItem('adminPw')||''}catch(e){}
+function api(action,data){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,initData:INIT,...(!INIT&&PW?{password:PW}:{})})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw Object.assign(new Error((j.error||j.message||j.msg||'')+' (код '+r.status+')'),{status:r.status,body:j});return j}))}
+const li=(ok,t)=>`<div style="margin:6px 0">${ok?'<span class="good">✓</span>':'<span class="wrong">✗</span>'} ${t}</div>`;
+function checkServer(el){el.innerHTML='<p class="muted">Проверяю связь с сервером…</p>';
+ api('ping',{}).then(p=>{el.innerHTML='<div class="card"><b>Проверка сервера</b>'+li(true,'Сервер отвечает')+li(p.db,p.db?'База данных на месте':'База не найдена: выполните schema.sql в Supabase → SQL Editor')+li(p.botToken,p.botToken?'BOT_TOKEN задан':'Не задан секрет BOT_TOKEN')+li(p.adminIds>0,'ADMIN_IDS: '+(p.adminIds>0?'задан':'не задан'))+li(p.password,p.password?'Пароль для входа (ADMIN_PASSWORD) задан':'Не задан секрет ADMIN_PASSWORD (минимум 8 символов)')+'</div>'})
+ .catch(e=>{let t;const m=e.message||'';
+  if(!e.status)t='Нет связи с сервером. Проверьте адрес в config.js (сейчас: <code>'+esc(API)+'</code>) и попробуйте с VPN и без: возможно, Supabase блокирует провайдер.';
+  else if(/подтвердить/.test(m))t='Сервер отвечает, но на нём старая версия. Вставьте новый файл api.ts в функцию api и нажмите Deploy.';
+  else if(e.status===401)t='Supabase не пускает запросы: '+esc(m)+'. Выключите Verify JWT в настройках функции api.';
+  else if(e.status===404)t='Функция не найдена (код 404). Проверьте, что она называется api и адрес в config.js без опечаток.';
+  else t='Ошибка: '+esc(m);
+  el.innerHTML='<div class="card">'+li(false,t)+'</div>'})}
+function login(msg){
+ app.innerHTML=`<div class="msg" style="text-align:left"><h2>Вход в статистику</h2>${msg?`<p class="wrong">${esc(msg)}</p>`:''}<form id="lf" class="row"><input type="password" id="pw" placeholder="Пароль администратора" autocomplete="current-password" style="max-width:260px;border-radius:999px;padding:8px 12px;border:1px solid var(--line);font:inherit;background:var(--bg);color:var(--ink)"><button class="btn" type="submit">Войти</button></form><div id="srv"></div></div>`;
+ $('lf').onsubmit=e=>{e.preventDefault();PW=$('pw').value;try{sessionStorage.setItem('adminPw',PW)}catch(x){}app.innerHTML='<p class="muted">Загрузка…</p>';load()};
+ checkServer($('srv'))}
 function load(){
- if(!INIT){app.innerHTML='<div class="msg"><h2>Откройте через Telegram</h2><p class="muted">Статистика открывается только внутри бота курса: так Telegram подтверждает, что это вы.</p></div>';return}
  if(!/^https?:\/\//.test(API)||/ВАШ/.test(API)){app.innerHTML='<div class="msg"><h2>Сервер не подключён</h2><p class="muted">Впишите адрес функции api в файл config.js.</p></div>';return}
+ if(!INIT&&!PW)return login();
  api('admin',{}).then(d=>{D=d;PASS=d.pass||80;draw()}).catch(e=>{
+  if(!INIT){PW='';try{sessionStorage.removeItem('adminPw')}catch(x){}return login(e.status===403?(e.body.error||'Неверный пароль'):'')}
   if(e.status===403)app.innerHTML=`<div class="msg"><h2>Доступ только для владельца</h2><p>Ваш Telegram ID: <b>${esc(e.body.id)}</b></p><p class="muted">Добавьте этот номер в секрет ADMIN_IDS в Supabase и откройте страницу снова.</p></div>`;
-  else app.innerHTML=`<div class="msg"><h2>Не удалось загрузить</h2><p class="muted">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Обновить</button></div>`})}
+  else app.innerHTML=`<div class="msg"><h2>Не удалось загрузить</h2><p class="muted">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Обновить</button></div><div id="srv"></div>`;checkServer($('srv'))})}
 function tiles(){
  const U=D.users,n=U.length,started=U.filter(u=>u.reads>0).length,cert=U.filter(u=>u.examDate).length;
  const allMods=U.filter(u=>MODS.every(m=>(u.best[m.id]||0)>=PASS)).length;
