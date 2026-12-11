@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Статистика учеников · Курс бариста Rébellion</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="config.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1D1D1B);--panel:light-dark(#f6f1ee,#2a2a2c);--line:light-dark(#e7dedb,#3d3d44);
+--ink:light-dark(#1D1D1B,#f6eeee);--mute:light-dark(#525262,#b9bccb);
+--pink:#FCE0E1;--lav:#C7CDE3;--peach:#FCDBC3;--red:#E62632;--olive:light-dark(#8a7a30,#c2ad52);--blk:#1D1D1B;
+--okbg:light-dark(#f1eedc,#2e2c1d);--badbg:light-dark(#fde6e7,#3a1f21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:800;letter-spacing:-.02em;margin:0}
+h1{font-size:24px}h2{font-size:19px;margin:26px 0 10px}
+.top{background:var(--pink);color:var(--blk);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:3;border-bottom:1px solid var(--olive)}
+.top a{color:var(--blk);font-weight:500}
+main{padding:18px 16px 60px;max-width:1200px;margin:0 auto}
+.muted{color:var(--mute)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{background:var(--panel);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font:800 26px/1.1 "Inter Tight",Inter,sans-serif}
+.tile span{font-size:13px;color:var(--mute)}
+.tabs{display:flex;gap:6px;margin:22px 0 4px;flex-wrap:wrap}
+.tabs button{font:inherit;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:7px 14px;cursor:pointer}
+.tabs button.on{background:var(--blk);color:#fff;border-color:var(--blk)}
+:root[data-theme=dark] .tabs button.on{background:var(--pink);color:var(--blk)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500;white-space:nowrap}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--panel)}
+.pct{display:inline-block;min-width:44px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:600}
+.pct.ok{background:var(--okbg);color:var(--olive)}.pct.bad{background:var(--badbg);color:var(--red)}.pct.no{color:var(--mute)}
+.bar{height:6px;border-radius:3px;background:var(--panel);overflow:hidden;min-width:60px}.bar i{display:block;height:100%;background:var(--red)}
+input[type=search],select{font:inherit;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;max-width:340px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.q{border-bottom:1px solid var(--line);padding:12px 0}
+.q summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:52px 1fr 90px;gap:10px;align-items:start}
+.q summary::-webkit-details-marker{display:none}
+.q .n{font-family:ui-monospace,monospace;color:var(--olive);font-size:13px}
+.q .det{margin:8px 0 0 62px;font-size:14px}
+.good{color:var(--olive)}.wrong{color:var(--red)}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin-top:14px}
+.btn{font:inherit;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:7px 14px;cursor:pointer;text-decoration:none}
+.msg{max-width:560px;margin:40px auto;text-align:center}
+</style>
+</head>
+<body>
+<header class="top"><h1>Статистика учеников</h1><a href="index.html">К курсу</a></header>
+<main id="app"><p class="muted">Загрузка…</p></main>
+<script src="data.js"></script>
+<script>
+{
+const TG=window.Telegram&&Telegram.WebApp, INIT=(TG&&TG.initData)||'', API=((window.CONFIG||{}).API_URL||'').trim();
+const C=window.COURSE, MODS=C.modules, LESS=MODS.flatMap(m=>m.lessons), Q={};
+MODS.forEach(m=>m.qs.forEach(q=>Q[q.n]={...q,m:m.id}));
+const KINDS=[...MODS.map((m,i)=>[m.id,'М'+(i+1)]),['exam','Серт.']];
+const kindName=k=>k==='exam'?'Итоговая сертификация':'Тест модуля '+(MODS.findIndex(m=>m.id===k)+1);
+const $=id=>document.getElementById(id), app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt=s=>s?new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+const nm=u=>esc([u.first_name,u.last_name].filter(Boolean).join(' ')||'Без имени')+(u.username?' <span class="muted">@'+esc(u.username)+'</span>':'');
+let D=null,tab='users',PASS=80;
+const pct=v=>v==null?'<span class="pct no">—</span>':`<span class="pct ${v>=PASS?'ok':'bad'}">${v}%</span>`;
+function choice(q,a){if(!q)return esc(JSON.stringify(a));a=Array.isArray(a)?a:[];
+ if(q.type==='order')return a.length&&a.some(Boolean)?q.o.map((o,k)=>[a[k]||99,o]).sort((x,y)=>x[0]-y[0]).map(([n,o])=>`${n<99?n:'—'}. ${esc(o)}`).join('<br>'):'без ответа';
+ return a.length?a.map(k=>esc(q.o[k]??'?')).join('; '):'без ответа'}
+if(TG&&INIT){try{TG.ready();TG.expand();document.documentElement.dataset.theme=TG.colorScheme==='dark'?'dark':'light';TG.setHeaderColor('#FCE0E1');TG.BackButton.show();TG.BackButton.onClick(()=>location.href='index.html')}catch(e){}}
+function api(action,data){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,initData:INIT})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{status:r.status,body:j});return j}))}
+function load(){
+ if(!INIT){app.innerHTML='<div class="msg"><h2>Откройте через Telegram</h2><p class="muted">Статистика открывается только внутри бота курса: так Telegram подтверждает, что это вы.</p></div>';return}
+ if(!/^https?:\/\//.test(API)||/ВАШ/.test(API)){app.innerHTML='<div class="msg"><h2>Сервер не подключён</h2><p class="muted">Впишите адрес функции api в файл config.js.</p></div>';return}
+ api('admin',{}).then(d=>{D=d;PASS=d.pass||80;draw()}).catch(e=>{
+  if(e.status===403)app.innerHTML=`<div class="msg"><h2>Доступ только для владельца</h2><p>Ваш Telegram ID: <b>${esc(e.body.id)}</b></p><p class="muted">Добавьте этот номер в секрет ADMIN_IDS в Supabase и откройте страницу снова.</p></div>`;
+  else app.innerHTML=`<div class="msg"><h2>Не удалось загрузить</h2><p class="muted">${esc(e.message)}</p><button class="btn" onclick="location.reload()">Обновить</button></div>`})}
+function tiles(){
+ const U=D.users,n=U.length,started=U.filter(u=>u.reads>0).length,cert=U.filter(u=>u.examDate).length;
+ const allMods=U.filter(u=>MODS.every(m=>(u.best[m.id]||0)>=PASS)).length;
+ const week=U.filter(u=>Date.now()-new Date(u.last_seen)<7*864e5).length;
+ const avg=k=>{const v=U.map(u=>u.best[k]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length)+'%':'—'};
+ return `<div class="tiles"><div class="tile"><b>${n}</b><span>учеников всего</span></div><div class="tile"><b>${week}</b><span>заходили за 7 дней</span></div><div class="tile"><b>${started}</b><span>начали лекции</span></div><div class="tile"><b>${allMods}</b><span>сдали все 4 модуля</span></div><div class="tile"><b>${cert}</b><span>получили сертификат</span></div></div>
+ <h2>Средний лучший результат</h2><div class="tiles">${KINDS.map(([k])=>`<div class="tile"><b>${avg(k)}</b><span>${kindName(k)}</span></div>`).join('')}</div>`}
+function usersTab(){
+ return `<div class="row"><input type="search" id="find" placeholder="Поиск по имени"></div><div class="scroll"><table><thead><tr><th>Ученик</th><th>Был</th><th>Лекции</th>${KINDS.map(k=>`<th>${k[1]}</th>`).join('')}<th>Попыток</th></tr></thead><tbody id="ub"></tbody></table></div>`}
+function fillUsers(f=''){f=f.toLowerCase();$('ub').innerHTML=D.users.filter(u=>!f||[u.first_name,u.last_name,u.username].join(' ').toLowerCase().includes(f)).map(u=>`<tr class="click" data-id="${u.id}"><td>${nm(u)}</td><td style="white-space:nowrap">${dt(u.last_seen)}</td><td>${u.reads} из ${LESS.length}</td>${KINDS.map(([k])=>`<td>${pct(u.best[k])}</td>`).join('')}<td>${u.attempts}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">Пока никого нет</td></tr>'}
+function qTab(){
+ return `<div class="row"><select id="qm"><option value="">Все модули</option>${MODS.map((m,i)=>`<option value="${m.id}">Модуль ${i+1}. ${esc(m.title)}</option>`).join('')}</select><span class="muted">Сначала вопросы, где ошибаются чаще всего. Нажмите на вопрос, чтобы увидеть типичные ошибки.</span></div><div id="ql"></div>`}
+function fillQ(mod=''){
+ const W={};D.wrongChoices.forEach(w=>(W[w.q]=W[w.q]||[]).push(w));
+ const rows=D.questions.filter(s=>Q[s.q]&&(!mod||Q[s.q].m===mod)).map(s=>({...s,r:s.wrong/s.answered})).sort((a,b)=>b.r-a.r||b.answered-a.answered);
+ $('ql').innerHTML=rows.map(s=>{const q=Q[s.q],ws=(W[s.q]||[]).sort((a,b)=>b.times-a.times).slice(0,4);
+  return `<details class="q"><summary><span class="n">№${esc(s.q)}</span><span>${esc(q.t)}</span><span style="text-align:right"><b class="${s.r>=.4?'wrong':''}">${Math.round(s.r*100)}%</b> <span class="muted" style="font-size:12px">ошибок<br>из ${s.answered}</span><div class="bar"><i style="width:${Math.round(s.r*100)}%"></i></div></span></summary>
+  <div class="det"><div class="good"><b>Верно:</b> ${choice(q,q.a)}</div>${ws.length?'<div style="margin-top:8px"><b>Частые ошибки:</b></div>'+ws.map(w=>`<div class="wrong" style="margin-top:4px">${w.times}× ${choice(q,w.chosen)}</div>`).join(''):''}</div></details>`}).join('')||'<p class="muted">Ответов пока нет.</p>'}
+function recentTab(){const U={};D.users.forEach(u=>U[u.id]=u);
+ return `<div class="scroll"><table><thead><tr><th>Когда</th><th>Ученик</th><th>Что</th><th>Результат</th></tr></thead><tbody>${D.recent.map(a=>`<tr class="click" data-id="${a.user_id}"><td style="white-space:nowrap">${dt(a.created_at)}</td><td>${U[a.user_id]?nm(U[a.user_id]):a.user_id}</td><td>${kindName(a.kind)}</td><td>${pct(a.score)} <span class="muted">${a.right_count} из ${a.total}</span></td></tr>`).join('')||'<tr><td colspan="4" class="muted">Попыток пока нет</td></tr>'}</tbody></table></div>`}
+function draw(){
+ app.innerHTML=tiles()+`<div class="tabs">${[['users','Ученики'],['q','Вопросы и ошибки'],['recent','Последние тесты']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}<button id="rel">Обновить</button></div><div id="tab"></div>`;
+ app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;draw()});$('rel').onclick=()=>{app.innerHTML='<p class="muted">Загрузка…</p>';load()};
+ const T=$('tab');
+ if(tab==='users'){T.innerHTML=usersTab();fillUsers();$('find').oninput=e=>fillUsers(e.target.value)}
+ else if(tab==='q'){T.innerHTML=qTab();fillQ();$('qm').onchange=e=>fillQ(e.target.value)}
+ else T.innerHTML=recentTab();
+ T.addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr)student(tr.dataset.id)});
+}
+function student(id){
+ app.innerHTML='<p class="muted">Загрузка…</p>';scrollTo(0,0);
+ api('student',{id}).then(s=>{const u=s.user,byQ={};
+  s.wrong.forEach(w=>{(byQ[w.q]=byQ[w.q]||[]).push(w)});
+  const att=s.attempts,lastWrong=Object.entries(byQ).sort((a,b)=>b[1].length-a[1].length);
+  const rd=new Set(s.reads.map(r=>r.lesson_id));
+  app.innerHTML=`<button class="btn" id="back">← Все ученики</button>
+  <h2>${nm(u)}</h2><p class="muted">Telegram ID ${u.id} · с нами с ${dt(u.created_at)} · последний визит ${dt(u.last_seen)}${u.cert_name?' · имя в сертификате: '+esc(u.cert_name):''}</p>
+  <div class="card"><b>Лекции: ${rd.size} из ${LESS.length}</b>${MODS.map((m,i)=>`<div style="margin-top:6px">Модуль ${i+1}: ${m.lessons.map(l=>`<span title="${esc(l.title)}" class="${rd.has(l.id)?'good':'muted'}">${rd.has(l.id)?'●':'○'}</span>`).join(' ')}</div>`).join('')}</div>
+  <h2>Попытки тестов</h2><div class="scroll"><table><thead><tr><th>Когда</th><th>Тест</th><th>Результат</th></tr></thead><tbody>${att.map(a=>`<tr><td>${dt(a.created_at)}</td><td>${kindName(a.kind)}</td><td>${pct(a.score)} <span class="muted">${a.right_count} из ${a.total}</span></td></tr>`).join('')||'<tr><td colspan="3" class="muted">Тестов ещё не было</td></tr>'}</tbody></table></div>
+  <h2>Где ошибается</h2>${lastWrong.map(([n,ws])=>{const q=Q[n];return q?`<div class="q"><div><span class="n">№${esc(n)}</span> ${esc(q.t)} <span class="wrong">· ошибок: ${ws.length}</span></div><div class="det" style="margin-left:0"><div class="wrong">Ответил(а): ${choice(q,ws[ws.length-1].chosen)}</div><div class="good">Верно: ${choice(q,q.a)}</div></div></div>`:''}).join('')||'<p class="muted">Ошибок нет.</p>'}`;
+  $('back').onclick=draw;
+ }).catch(e=>{app.innerHTML=`<p class="muted">Ошибка: ${esc(e.message)}</p><button class="btn" id="back">Назад</button>`;$('back').onclick=draw})}
+load();
+}
+</script>
+</body>
+</html>
